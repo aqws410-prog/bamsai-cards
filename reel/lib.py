@@ -15,7 +15,7 @@ CSS = f"""
 html,body{{margin:0;padding:0}}
 body{{width:1080px;height:1920px;overflow:hidden;word-break:keep-all;font-family:'Jua','Noto Sans CJK KR',sans-serif;color:{L};-webkit-font-smoothing:antialiased}}
 .stage{{position:relative;width:1080px;height:1920px;overflow:hidden}}
-.safe{{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:0 0;transform:translate(101.3px,153.2px) scale(.82)}}
+.safe{{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:0 0;transform:translate(43.2px,133.8px) scale(.92)}}
 .abs{{position:absolute}}
 .head{{position:absolute;left:44px;right:54px;top:118px;display:flex;justify-content:space-between;align-items:center;font-size:34px}}
 .head .dot{{display:inline-block;width:16px;height:16px;border-radius:8px;background:#FFB27F;margin-right:12px;vertical-align:middle}}
@@ -86,10 +86,96 @@ def arrows(html):
             out.append(part if in_svg else re.sub('([▲▼])', r'<span class="arw">\1</span>', part))
     return ''.join(out)
 
+# ───────── 이어지는 하늘 (2026-12-02 확정) ─────────
+# 장면마다 배경을 바꾸지 않고, 영상 전체가 하나의 하늘: 밤 → 새벽 → 아침으로 천천히 밝아짐.
+# 달(처음부터 보이다가 오른쪽으로 짐)·해(왼쪽에서 떠오름)·구름 3개(색이 바뀌며 흐름)·도시 창문 불(한밤 많이 → 새벽까지 꺼짐 → 동틀 무렵 조금씩 켜짐).
+# 시간은 영상 전체 기준: page()가 넣는 __SKYVARS__ 를 make_reel.py가 장면별 시작 시각으로 바꿔 준다(장면이 바뀌어도 끊기지 않음).
+SKY_CSS = """
+@keyframes skyc{0%{background-color:#141838}18%{background-color:#232853}34%{background-color:#353470}48%{background-color:#5A4486}
+ 60%{background-color:#8C5E93}72%{background-color:#D48D96}86%{background-color:#FFCDAE}100%{background-color:#FFF3E2}}
+@keyframes starf{0%,25%{opacity:1}55%,100%{opacity:0}}
+@keyframes moonmv{0%{offset-distance:0%}50%,100%{offset-distance:100%}}
+@keyframes sunmv{0%,48%{offset-distance:0%}100%{offset-distance:100%}}
+@keyframes cityc{0%{background-color:#0A0C22}34%{background-color:#16183A}60%{background-color:#4A3A68}86%{background-color:#E0A991}100%{background-color:#F2D2B8}}
+@keyframes glow{0%,40%{opacity:0}75%{opacity:.85}100%{opacity:.45}}
+@keyframes cloudc{0%{color:#474C8A}30%{color:#555693}50%{color:#8069A8}64%{color:#D99CB9}76%{color:#FFCABA}90%{color:#FFF0E6}100%{color:#FFFFFF}}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(var(--dx))}}
+.skyl{position:absolute;inset:0}
+.skyl .sky{position:absolute;inset:0;animation:skyc var(--T) linear var(--S) both}
+.skyl .glow{position:absolute;left:-300px;right:-300px;bottom:-420px;height:1100px;background:radial-gradient(closest-side,rgba(255,196,150,.95),rgba(255,196,150,0));animation:glow var(--T) linear var(--S) both}
+.skyl .starl{position:absolute;inset:0;animation:starf var(--T) linear var(--S) both}
+.skyl .moonb,.skyl .sunb{position:absolute;left:0;top:0;border-radius:50%;offset-rotate:0deg}
+.skyl .moonb{width:120px;height:120px;background:#FFE9A8;box-shadow:0 0 50px rgba(255,233,168,.6);offset-path:path('M 170 185 Q 620 10 1200 230');animation:moonmv var(--T) linear var(--S) both}
+.skyl .sunb{width:140px;height:140px;background:#FFC46B;border:6px solid #4A3838;box-sizing:border-box;box-shadow:0 0 0 22px rgba(255,196,107,.3);offset-path:path('M -120 240 Q 460 10 880 140');animation:sunmv var(--T) linear var(--S) both}
+.skyl .city{position:absolute;bottom:0;border-radius:8px 8px 0 0;animation:cityc var(--T) linear var(--S) both}
+.skyl .cloud{position:absolute;animation:cloudc var(--T) linear var(--S) both}
+.skyl .cloud svg{display:block;animation:drift var(--T) linear var(--S) both}
+.skyl .win{position:absolute;width:20px;height:24px;border-radius:3px;background:#FFD98A;box-shadow:0 0 10px rgba(255,217,138,.8);opacity:0}
+"""
+BLD = ((0, 150, 300), (140, 110, 400), (240, 160, 270), (390, 120, 360), (500, 180, 300), (670, 110, 420), (770, 150, 320), (910, 170, 380))
+NIGHT_OFF = (6, 12, 18, 24, 30, 36, 42, 48, 54)     # 밤에 켜져 있다가 꺼지는 시점(%)
+DAWN_ON = (60, 66, 72, 78, 84, 90)                   # 동틀 무렵~아침 켜지는 시점(%)
+SKY_CSS += "".join(f"@keyframes n{o}{{0%,{o}%{{opacity:1}}{o + .5}%,100%{{opacity:0}}}}.skyl .n{o}{{animation:n{o} var(--T) linear var(--S) both}}" for o in NIGHT_OFF)
+SKY_CSS += "".join(f"@keyframes d{o}{{0%,{o}%{{opacity:0}}{o + .5}%,100%{{opacity:1}}}}.skyl .d{o}{{animation:d{o} var(--T) linear var(--S) both}}" for o in DAWN_ON)
+CLOUD_SVG = ('<svg viewBox="0 0 220 100" width="{w}" style="--dx:{dx}px;opacity:{op}">'
+             '<path d="M30 90 Q2 90 6 66 Q10 46 34 50 Q36 20 66 22 Q84 0 112 14 Q136 2 152 26 Q182 20 186 48 Q216 50 214 72 Q212 92 186 90 Z" fill="currentColor"/></svg>')
+CLOUDS = ((-260, 100, 500, 460, .92), (-140, 1380, 560, 340, .95), (600, 1470, 480, 300, .95))
+
+def _windows(bi, w, h):
+    r = random.Random(100 + bi); out = []
+    cols = max(2, (w - 24) // 40); rows = max(3, (h - 40) // 54)
+    x0 = (w - (cols * 40 - 20)) // 2
+    for row in range(rows):
+        for c in range(cols):
+            p = r.random()
+            if p < .38: cls = f"n{r.choice(NIGHT_OFF)}"
+            elif p < .52: cls = f"d{r.choice(DAWN_ON)}"
+            else: continue
+            out.append(f'<i class="win {cls}" style="left:{x0 + c*40}px;top:{30 + row*54}px"></i>')
+    return "".join(out)
+
+def sky_layer():
+    city = "".join(f'<div class="city" style="left:{x}px;width:{w}px;height:{h}px">{_windows(i, w, h)}</div>' for i, (x, w, h) in enumerate(BLD))
+    clouds = "".join(f'<div class="cloud" style="left:{x}px;top:{y}px">{CLOUD_SVG.format(w=w, dx=dx, op=op)}</div>' for x, y, w, dx, op in CLOUDS)
+    return (f'<div class="skyl" style="__SKYVARS__"><div class="sky"></div><div class="glow"></div><div class="starl">{stars(34, 11, 0, 1500)}</div>'
+            f'{clouds}<div class="moonb"></div><div class="sunb"></div>{city}</div>')
+
 def page(body, bg):
-    return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>{CSS}{ARW_CSS}</style></head>'
-            f'<body><div class="stage" style="background:{bg}"><div class="safe">{arrows(body)}</div></div>'
+    """장면 한 장. bg는 하늘이 그려지기 전 바탕색(보조). 하늘은 sky_layer()가 그리고, 내용은 0.92배 가운데 안전 영역(.safe)에 놓인다.
+    장면 안에 별·달·해·도시 같은 배경 장식을 따로 그리지 않는다(하늘과 겹침)."""
+    return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>{CSS}{ARW_CSS}{SKY_CSS}{LAYOUT_CSS}</style></head>'
+            f'<body><div class="stage" style="background:{bg}">{sky_layer()}<div class="safe">{arrows(body)}</div></div>'
             '<script>window.seek=t=>{document.body.offsetHeight;document.getAnimations().forEach(a=>{a.pause();a.currentTime=t*1000})};</script></body></html>')
+
+def sky_vars(html, start, total, k):
+    """make_reel.py가 호출: 하늘 애니메이션을 영상 전체 시간(total)·이 장면 시작(start)·배속(k)에 맞춘다."""
+    return html.replace("__SKYVARS__", f"--T:{total * k:.3f}s;--S:{-start * k:.3f}s")
+
+# ───────── 정렬 부품 (2026-12-02 확정) ─────────
+# 컷 안 내용은 좌표를 손으로 찍지 않는다. col()로 세로 간격(위·사이·아래)을 똑같이, crow()로 가로 가운데 정렬.
+LAYOUT_CSS = """
+.col{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly}
+.row{display:flex;align-items:center;justify-content:center}
+.stack{display:flex;flex-direction:column;align-items:center}
+.col > *, .row > *, .stack > *{position:relative!important;left:auto!important;top:auto!important;right:auto!important}
+"""
+def col(*items, top=88, bottom=0, style=""):
+    """세로 균등 배치 칸(컷 안에서 머리띠 bar 아래 top~bottom 사이). 요소들은 가로 가운데."""
+    return f'<div class="col" style="top:{top}px;bottom:{bottom}px;{style}">{"".join(items)}</div>'
+def crow(*items, gap=30, align="center"):
+    """가로 한 줄 묶음을 가운데에. 예: 캐릭터+말풍선, 숫자 카드 3개."""
+    return f'<div class="row" style="gap:{gap}px;align-items:{align}">{"".join(items)}</div>'
+def stack(*items, gap=14):
+    """세로로 붙여 쓰는 묶음(예: 작은 제목 + 큰 숫자)."""
+    return f'<div class="stack" style="gap:{gap}px">{"".join(items)}</div>'
+def chb(kind, mood="normal", pose="down", prop="", w=260, d=0, anim="a-sl", inner="squish"):
+    """흐름 배치용 캐릭터(좌표 없음)."""
+    return f'<div class="{anim}" style="width:{w}px;--d:{d}s"><div class="{inner}">{mascot(kind, mood, pose, prop)}</div></div>'
+def rbub(text, d, tail="t-left", style=""):
+    """흐름 배치용 말풍선(좌표 없음). tail: t-left(왼쪽 캐릭터에게) / t-right / t-down / t-up."""
+    tpos = "top:40%;" if tail in ("t-left", "t-right") else "left:50%;"
+    return f'<div class="bub a-pop" style="--d:{d}s;{style}">{text}<div class="tail {tail}" style="{tpos}"></div></div>'
+
 
 def head(label, n, color):
     prog = "".join(f'<i class="{"on" if i == n else ""}"></i>' for i in range(1, 7))

@@ -31,9 +31,16 @@ def load_scenes(folder):
     spec = importlib.util.spec_from_file_location("scenes", f)
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     keys = sorted(m.S)
+    htmls = [m.S[k][1] for k in keys]; plan = [m.PLAN[k] for k in keys]
+    # 이어지는 하늘: 장면마다 영상 전체 기준 시작 시각을 넣어 하늘·달·해·구름·불빛이 끊기지 않게 한다.
+    starts = [sum(d for d, _ in plan[:i]) - XF * i for i in range(len(plan))]
+    total = sum(d for d, _ in plan) - XF * (len(plan) - 1)
+    sky = any("__SKYVARS__" in h for h in htmls)
+    from lib import sky_vars
+    htmls = [sky_vars(h, st, total, k) for h, st, (_, k) in zip(htmls, starts, plan)]
     global TRANS
-    TRANS = getattr(m, "TRANSITION", "slideleft")   # 장면 전환 (기본: 밀기, 이어지는 하늘이면 fade)
-    return [m.S[k][1] for k in keys], [m.PLAN[k] for k in keys], m.CUES
+    TRANS = getattr(m, "TRANSITION", "fade" if sky else "slideleft")   # 하늘이 이어지면 부드러운 겹침(fade)
+    return htmls, plan, m.CUES
 
 def render_video(htmls, plan, work):
     from playwright.sync_api import sync_playwright
