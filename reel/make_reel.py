@@ -18,6 +18,7 @@ sys.path.insert(0, str(HERE))
 from audio import SFX, theme, write, SR, sfx_steps, sfx_snore, sfx_check  # noqa: E402
 
 FPS, XF = 30, 0.25
+TRANS = "slideleft"
 
 SPECIAL = {"SNORE": lambda: sfx_snore(1.6), "SNORE_SHORT": lambda: sfx_snore(1.4),
            "STEPS_SLOW": lambda: sfx_steps(2.4, 8), "STEPS_FAST": lambda: sfx_steps(2.0, 12),
@@ -30,6 +31,8 @@ def load_scenes(folder):
     spec = importlib.util.spec_from_file_location("scenes", f)
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     keys = sorted(m.S)
+    global TRANS
+    TRANS = getattr(m, "TRANSITION", "slideleft")   # 장면 전환 (기본: 밀기, 이어지는 하늘이면 fade)
     return [m.S[k][1] for k in keys], [m.PLAN[k] for k in keys], m.CUES
 
 def render_video(htmls, plan, work):
@@ -54,7 +57,7 @@ def render_video(htmls, plan, work):
     for c, _ in clips: inputs += ["-i", str(c)]
     for i in range(1, len(clips)):
         off += clips[i - 1][1] - XF
-        filt.append(f"[{last}][{i}:v]xfade=transition=slideleft:duration={XF}:offset={off:.3f}[v{i}]"); last = f"v{i}"
+        filt.append(f"[{last}][{i}:v]xfade=transition={TRANS}:duration={XF}:offset={off:.3f}[v{i}]"); last = f"v{i}"
     out = work / "silent.mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(filt), "-map", f"[{last}]",
                     "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "22", "-r", str(FPS),

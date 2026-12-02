@@ -3,6 +3,7 @@
 장면 파일(posts/<날짜>/reel/scenes.py)에서 `from lib import *` 로 가져다 쓴다.
 좌표계는 1080x1920 기준이며, page()가 내용 전체를 가운데 정렬로 줄여(0.82배) 인스타 안전 영역(가로 137~943, 세로 250~1450) 안에 배치한다.
 세로로 긴 휴대폰은 영상 양옆을 약 50px씩 잘라 보여 주므로 좌우 여백을 같게 둔다."""
+import re
 import pathlib, random
 from chars import mascot, chip, mini, p_card, p_paper, p_mag, p_tablet, L
 
@@ -71,9 +72,23 @@ body{{width:1080px;height:1920px;overflow:hidden;word-break:keep-all;font-family
 .thump{{display:inline-block;transform-origin:50% 60%;animation:thump .9s ease-out var(--d,0s) infinite}}
 """
 
+ARW_CSS = ".arw{display:inline-block;font-size:.66em;line-height:1;vertical-align:.12em;margin-right:.04em}"
+
+def arrows(html):
+    """▲▼ 기호를 숫자 높이에 맞게 줄인다 (주아체의 ▲는 숫자보다 커서 정렬이 깨짐). 태그·SVG 안은 건드리지 않는다."""
+    out, in_svg = [], False
+    for part in re.split(r'(<[^>]+>)', html):
+        if part.startswith('<'):
+            if part.startswith('<svg'): in_svg = True
+            elif part.startswith('</svg'): in_svg = False
+            out.append(part)
+        else:
+            out.append(part if in_svg else re.sub('([▲▼])', r'<span class="arw">\1</span>', part))
+    return ''.join(out)
+
 def page(body, bg):
-    return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>{CSS}</style></head>'
-            f'<body><div class="stage" style="background:{bg}"><div class="safe">{body}</div></div>'
+    return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>{CSS}{ARW_CSS}</style></head>'
+            f'<body><div class="stage" style="background:{bg}"><div class="safe">{arrows(body)}</div></div>'
             '<script>window.seek=t=>{document.body.offsetHeight;document.getAnimations().forEach(a=>{a.pause();a.currentTime=t*1000})};</script></body></html>')
 
 def head(label, n, color):
